@@ -35,7 +35,7 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
     max_steps: int
     reward_mode: str
     possible_agents: list[str]
-    agents: list
+    agents: list[str]
     num_agents: int
     max_num_agents: int
     _obstacles: set[tuple[int, int]]
