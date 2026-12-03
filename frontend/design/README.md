@@ -3,7 +3,7 @@
 **Issue:** #13 (part of #3) · **Status:** Draft, needs review by the environment owner (#2)
 **Contract source:** `docs/environment-api.md` on `feat/warehouse`, section "Frontend Snapshot"
 
-This document covers the wireframe, the controls and the data the UI reads. Rendering and playback are issue #14. Connecting the live environment is issue #15.
+This document covers the wireframe, the controls and the data the UI reads. Rendering and playback are issue #14, now implemented in `frontend/index.html` (see [../README.md](../README.md) for how to run and test it). Connecting the live environment is issue #15.
 
 ![Mid-episode wireframe](wireframe-mid-episode.png)
 
@@ -60,7 +60,7 @@ Robot colours are assigned in `possible_agents` order from a palette of five (th
 | Reset | `R` | Asks the runner for a new episode. The UI clears its frame history and shows tick 0 |
 | Step | `→` | Paused only. Asks the runner for exactly **one** tick, then shows that frame |
 | Run / Pause | `Space` | Toggles continuous playback. Run changes into Pause while playing |
-| Speed | — | 0.5×, 1×, 2×, 4× ticks per second relative to a 1×-speed baseline of 4 ticks/s (to tune in #14). Affects display only, never training |
+| Speed | — | 0.5×, 1×, 2×, 4× relative to a 1× baseline of 4 ticks/s. Affects display only, never training |
 
 **The UI never changes simulation state.** Every control sends a command (`reset`, `step`, `run`, `pause`) to the runner, and the UI only redraws from the frames it gets back. This is what #15 has to verify.
 
