@@ -1,7 +1,9 @@
 """Check frontend frame fixtures against the snapshot contract.
 
-Usage: python frontend/fixtures/validate_frames.py [frame.json ...]
-With no arguments, validates every frame_*.json next to this script.
+Usage: python frontend/fixtures/validate_frames.py [file.json ...]
+With no arguments, validates every frame_*.json and replay_*.json next to
+this script. A file holding a JSON list is checked as a replay: every frame
+on its own, plus one tick per step and moves that match last_step.
 
 Rules come from docs/environment-api.md ("Frontend Snapshot", reset() and
 step() sections). Fields outside `snapshot` (max_steps, last_step) are the
@@ -133,13 +135,65 @@ def validate(frame):
 
 
 
+DELTAS = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)]
+
+
+def validate_replay(frames):
+    """Check a replay file: a list of frames from one reset and its steps."""
+    if not isinstance(frames, list) or not frames:
+        return ["replay must be a non-empty list of frames"]
+    errors = []
+    for i, frame in enumerate(frames):
+        errors += [f"frame {i}: {e}" for e in validate(frame)]
+    if errors:
+        return errors
+    err = errors.append
+
+    first = frames[0]
+    if first["last_step"] is not None:
+        err("frame 0 must be a reset frame (last_step null)")
+    for i, frame in enumerate(frames):
+        if frame["snapshot"]["tick"] != i:
+            err(f"frame {i}: tick is {frame['snapshot']['tick']}, expected {i} (one tick per step)")
+        if i < len(frames) - 1 and frame["episode_status"] != "running":
+            err(f"frame {i}: only the last frame may end the episode")
+        for key in ("grid_size", "obstacles"):
+            if frame["snapshot"][key] != first["snapshot"][key]:
+                err(f"frame {i}: {key} changed during the episode")
+        if frame["max_steps"] != first["max_steps"]:
+            err(f"frame {i}: max_steps changed during the episode")
+        if list(frame["snapshot"]["robots"]) != list(first["snapshot"]["robots"]):
+            err(f"frame {i}: robot IDs or their order changed")
+
+    for i in range(1, len(frames)):
+        prev, cur = frames[i - 1]["snapshot"]["robots"], frames[i]["snapshot"]["robots"]
+        last = frames[i]["last_step"]
+        for rid, robot in cur.items():
+            if robot["goal"] != prev[rid]["goal"]:
+                err(f"frame {i}: {rid} goal changed")
+            if prev[rid]["reached_goal"] and not robot["reached_goal"]:
+                err(f"frame {i}: {rid} reached_goal went back to false")
+            dr, dc = DELTAS[last["actions"][rid]]
+            if prev[rid]["reached_goal"] or last["collision_attempt"][rid]:
+                expected = prev[rid]["position"]
+            else:
+                expected = [prev[rid]["position"][0] + dr, prev[rid]["position"][1] + dc]
+            if robot["position"] != expected:
+                err(f"frame {i}: {rid} at {robot['position']}, expected {expected} "
+                    "from its action and collision_attempt")
+    return errors
+
+
 def main(paths):
     if not paths:
-        paths = sorted(Path(__file__).parent.glob("frame_*.json"))
+        here = Path(__file__).parent
+        paths = sorted(here.glob("frame_*.json")) + sorted(here.glob("replay_*.json"))
     failed = False
     for path in map(Path, paths):
-        errors = validate(json.loads(path.read_text()))
-        print(f"{'FAIL' if errors else 'ok  '} {path.name}")
+        data = json.loads(path.read_text())
+        errors = validate_replay(data) if isinstance(data, list) else validate(data)
+        kind = f"replay, {len(data)} frames" if isinstance(data, list) else "frame"
+        print(f"{'FAIL' if errors else 'ok  '} {path.name} ({kind})")
         for e in errors:
             print(f"     - {e}")
         failed |= bool(errors)
