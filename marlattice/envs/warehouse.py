@@ -68,7 +68,7 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
         self.grid_size = grid_size
         self.max_steps = max_steps
         self.reward_mode = reward_mode
-        self.possible_agents = [f"robot_{i}" for i in range(max_steps)]
+        self.possible_agents = [f"robot_{i}" for i in range(num_agents)]
         self.agents = []
         self._tick = 0
         self._obstacles = set()
