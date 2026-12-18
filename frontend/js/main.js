@@ -13,9 +13,12 @@ const els = {
   ctrlNote: $("ctrlNote"), source: $("source"), file: $("file"), sourceNote: $("sourceNote"),
 };
 
+// Mock replays come from fixtures/make_replay.py. replay_env_*.json files are
+// recorded from the real WarehouseEnv by tools/record_replay.py.
 const BUNDLED = {
-  "replay_demo.json": "Demo: 4 robots, shelves, collisions",
-  "replay_truncated.json": "Demo cut at max_steps = 8 (truncated)",
+  "replay_demo.json": "Demo: 4 robots, shelves, collisions (mock)",
+  "replay_truncated.json": "Demo cut at max_steps = 8 (mock)",
+  "replay_env_default.json": "WarehouseEnv: default layout, 4 robots",
 };
 
 function render(playback) {
@@ -49,7 +52,8 @@ function useReplay(frames, name) {
     return;
   }
   playback.setRunner(runner);
-  els.sourceNote.textContent = `${name}: ${runner.length - 1} ticks recorded.`;
+  const ticks = runner.length - 1;
+  els.sourceNote.textContent = `${name}: ${ticks} tick${ticks === 1 ? "" : "s"} recorded.`;
   els.sourceNote.classList.remove("error");
 }
 

@@ -199,3 +199,23 @@ test("run works with the default (real) timers", async () => {
   pb.pause();
   assert.ok(pb.frame.snapshot.tick >= 2, `expected a few ticks, got ${pb.frame.snapshot.tick}`);
 });
+
+test("every bundled replay plays from reset to its episode end", async () => {
+  const { readdirSync } = await import("node:fs");
+  const dir = new URL("../fixtures/", import.meta.url);
+  const names = readdirSync(dir).filter(n => /^replay_.*\.json$/.test(n));
+  assert.ok(names.includes("replay_env_default.json"), "real-env replay is bundled");
+  for (const name of names) {
+    const frames = load(name);
+    const { pb } = setup(frames);
+    await pb.reset();
+    let steps = 0;
+    while (pb.canStep) {
+      await pb.step();
+      steps++;
+      assert.equal(pb.frame.snapshot.tick, steps, `${name}: one tick per step`);
+    }
+    assert.equal(steps, frames.length - 1, `${name}: played every frame`);
+    assert.notEqual(pb.frame.episode_status, "running", `${name}: ends the episode`);
+  }
+});

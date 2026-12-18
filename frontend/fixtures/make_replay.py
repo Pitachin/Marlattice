@@ -48,7 +48,7 @@ class MockWarehouse:
     def __init__(self, grid_size, obstacles, starts, goals, max_steps):
         self.n = grid_size
         self.obstacles = {tuple(c) for c in obstacles}
-        self.obstacle_list = [list(c) for c in obstacles]
+        self.obstacle_list = sorted(list(c) for c in obstacles)  # same order as env.snapshot()
         self.ids = list(starts)  # possible_agents order
         self.starts = {rid: tuple(starts[rid]) for rid in self.ids}
         self.goals = {rid: tuple(goals[rid]) for rid in self.ids}
