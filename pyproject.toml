@@ -26,6 +26,10 @@ classifiers = ["Programming Language :: Python"]
 [project.optional-dependencies]
 test = ["pytest"]
 
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
 [project.urls]
 Documentation = "https://pitachin.github.io/Marlattice/"
 Repository = "https://github.com/Pitachin/Marlattice"

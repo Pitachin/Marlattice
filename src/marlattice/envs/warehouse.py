@@ -54,12 +54,12 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
         ) -> None:
         """Configure the warehouse and create each robot's spaces once."""
 
-        if not isinstance(num_agents, int) or max_steps < 1:
-            raise ValueError("<max_step> must be an integer of at least 1.")
-        if not isinstance(grid_size, int) or not 2 <= num_agents <= 5:
-            raise ValueError("<num_agents> must be an integer from 2 to 5.")
+        if type(grid_size) is not int or grid_size < 2:
+            raise ValueError("<grid_size> must be an integer of at least 2")
+        if type(num_agents) is not int or not 2 <= num_agents <= 5:
+            raise ValueError("<num_agents> must be an integer from 2 to 5")
         if type(max_steps) is not int or max_steps < 1:
-            raise ValueError("<max_steps> must be a positive integer")
+            raise ValueError("<max_steps> must be an integer of at least 1")
         if reward_mode not in ("individual", "team"):
             raise ValueError("<reward_mode> must be 'individual' or 'team'")
 
@@ -101,9 +101,6 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
             options: dict[str, Any] | None = None,
         ) -> tuple[dict, dict]:
         """Resets the warehouse environment and begins a new episode."""
-
-        if self.grid_size < 2:
-            raise ValueError("grid_size must be at least 2")
 
         if options is not None and "scenario" in options:
             obstacles, starts, goals = self._load_scenario(options["scenario"])
