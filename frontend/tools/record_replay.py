@@ -16,28 +16,25 @@ Scenarios:
            one move from its goal, so the episode ends after one tick.
   demo     The 4-robot shelf layout from fixtures/make_replay.py, driven by
            the same scripted plans. It shows a shelf bump, a vertex conflict
-           and an occupied-cell block. It needs an explicit scenario, which
-           the current WarehouseEnv cannot load yet (see #18, _can_reach()).
+           and an occupied-cell block.
 """
 
 import argparse
 import json
-import os
-import signal
 import sys
 from collections import deque
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "frontend" / "fixtures"
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(FIXTURES))
 
 from make_replay import DEMO, LETTERS, PLANS, write  # noqa: E402
+from marlattice.envs.warehouse import WarehouseEnv  # noqa: E402
 from validate_frames import validate_replay  # noqa: E402
 
 DELTAS = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)]
-RESET_TIMEOUT_S = 3
 
 
 def static_block(snapshot, rid, action):
@@ -119,24 +116,9 @@ def frame_of(env, status, last_step):
             "snapshot": env.snapshot(), "last_step": last_step}
 
 
-def reset_with_timeout(env, **kwargs):
-    def give_up(*_):
-        raise TimeoutError(
-            f"reset() did not return within {RESET_TIMEOUT_S}s. WarehouseEnv._can_reach() "
-            "loops forever on explicit scenarios (reported in #18). Use --scenario default "
-            "until that is fixed.")
-    previous = signal.signal(signal.SIGALRM, give_up)
-    signal.alarm(RESET_TIMEOUT_S)
-    try:
-        env.reset(**kwargs)
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, previous)
-
-
 def record(env, policy, **reset_kwargs):
     """Run one episode and return its frames: the reset frame, then one per step()."""
-    reset_with_timeout(env, **reset_kwargs)
+    env.reset(**reset_kwargs)
     frames = [frame_of(env, "running", None)]
     while env.agents:
         actions = policy.act(frames[-1])
@@ -153,6 +135,16 @@ def record(env, policy, **reset_kwargs):
             "collision_attempt": {rid: infos[rid]["collision_attempt"] for rid in actions},
         }))
     return frames
+
+
+def record_default(robots=3, max_steps=40, seed=0):
+    return record(WarehouseEnv(num_agents=robots, max_steps=max_steps), GreedyPolicy(), seed=seed)
+
+
+def record_demo(max_steps=40, seed=0):
+    scenario = {k: DEMO[k] for k in ("obstacles", "starts", "goals")}
+    env = WarehouseEnv(grid_size=DEMO["grid_size"], num_agents=len(DEMO["starts"]), max_steps=max_steps)
+    return record(env, PlanPolicy(PLANS), seed=seed, options={"scenario": scenario})
 
 
 def first_difference(a, b):
@@ -176,23 +168,10 @@ def main(argv=None):
     parser.add_argument("--compare", type=Path, help="report the first frame that differs from this replay")
     args = parser.parse_args(argv)
 
-    from marlattice.envs.warehouse import WarehouseEnv
-
     if args.scenario == "default":
-        env = WarehouseEnv(num_agents=args.robots, max_steps=args.max_steps)
-        frames = record(env, GreedyPolicy(), seed=args.seed)
+        frames = record_default(args.robots, args.max_steps, args.seed)
     else:
-        scenario = {k: DEMO[k] for k in ("obstacles", "starts", "goals")}
-        env = WarehouseEnv(grid_size=DEMO["grid_size"], num_agents=len(DEMO["starts"]),
-                           max_steps=args.max_steps)
-        try:
-            frames = record(env, PlanPolicy(PLANS), seed=args.seed, options={"scenario": scenario})
-        except TimeoutError as e:
-            print(f"error: {e}", file=sys.stderr, flush=True)
-            sys.stdout.flush()
-            # The stuck search has filled memory with visited cells; skip the
-            # slow interpreter teardown.
-            os._exit(2)
+        frames = record_demo(args.max_steps, args.seed)
 
     output = args.output or FIXTURES / f"replay_env_{args.scenario}.json"
     write(output, frames)

@@ -204,7 +204,7 @@ test("every bundled replay plays from reset to its episode end", async () => {
   const { readdirSync } = await import("node:fs");
   const dir = new URL("../fixtures/", import.meta.url);
   const names = readdirSync(dir).filter(n => /^replay_.*\.json$/.test(n));
-  assert.ok(names.includes("replay_env_default.json"), "real-env replay is bundled");
+  assert.ok(names.includes("replay_env_demo.json"), "real-env demo replay is bundled");
   for (const name of names) {
     const frames = load(name);
     const { pb } = setup(frames);

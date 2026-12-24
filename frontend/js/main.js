@@ -16,9 +16,10 @@ const els = {
 // Mock replays come from fixtures/make_replay.py. replay_env_*.json files are
 // recorded from the real WarehouseEnv by tools/record_replay.py.
 const BUNDLED = {
-  "replay_demo.json": "Demo: 4 robots, shelves, collisions (mock)",
-  "replay_truncated.json": "Demo cut at max_steps = 8 (mock)",
+  "replay_env_demo.json": "WarehouseEnv: shelf demo, 4 robots",
   "replay_env_default.json": "WarehouseEnv: default layout, 4 robots",
+  "replay_demo.json": "Mock demo: 4 robots, shelves, collisions",
+  "replay_truncated.json": "Mock demo cut at max_steps = 8",
 };
 
 function render(playback) {
@@ -104,6 +105,6 @@ render(playback);
 for (const [name, label] of Object.entries(BUNDLED))
   els.source.add(new Option(label, name), els.source.options[els.source.options.length - 1]);
 const requested = new URLSearchParams(location.search).get("replay");
-const initial = requested in BUNDLED ? requested : "replay_demo.json";
+const initial = requested in BUNDLED ? requested : "replay_env_demo.json";
 els.source.value = initial;
 loadBundled(initial);
