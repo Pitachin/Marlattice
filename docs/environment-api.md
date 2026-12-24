@@ -1,4 +1,3 @@
-
 # Marlattice Environment API
 
 **Version:** 0.1.0-draft
@@ -39,7 +38,7 @@ The initial warehouse environment consists of a discrete two-dimensional grid co
 
 Each robot attempts to reach its destination while avoiding obstacles and conflicts with other robots.
 
-The proposed default configuration is:
+The default configuration uses these values.
 
 | Parameter | Default | Description |
 |---|---|---|
@@ -48,76 +47,41 @@ The proposed default configuration is:
 | `max_steps` | 200 | Maximum simulation ticks per episode. Must be an integer of at least 1. |
 | `reward_mode` | `"individual"` | Reward allocation strategy |
 
-The initial implementation should support 2–5 robots, with two-agent configurations available for testing.
+The environment supports 2–5 robots.
 
 All robots are homogeneous and use the same action and observation spaces.
 
-### Simultaneous Collision Example
+### Two robots request the same cell
 
-Consider two robots in a warehouse.
-
-Initial positions:
-
-```python
-positions = {
-    "robot_0": (2, 1),
-    "robot_1": (2, 3),
-}
-```
-
-Both robots attempt to move into the same empty cell `(2, 2)`.
+Run this example to see how a conflict affects the first tick. Both robots
+request the empty cell at `(2, 2)`. Each stays at its starting position and
+receives a step penalty of `-0.01` plus a collision penalty of `-0.10`.
 
 ```python
-actions = {
-    "robot_0": 4,  # Right
-    "robot_1": 3,  # Left
+from marlattice.envs.warehouse import WarehouseEnv
+
+env = WarehouseEnv(grid_size=5, num_agents=2)
+scenario = {
+    "obstacles": [],
+    "starts": {"robot_0": [2, 1], "robot_1": [2, 3]},
+    "goals": {"robot_0": [2, 4], "robot_1": [2, 0]},
 }
+env.reset(options={"scenario": scenario})
+actions = {"robot_0": 4, "robot_1": 3}  # Right and left
+observations, rewards, terminations, truncations, infos = env.step(actions)
+
+board = env.snapshot()
+assert board["tick"] == 1
+for agent, start in scenario["starts"].items():
+    assert board["robots"][agent]["position"] == start
+    assert rewards[agent] == -0.11
+    assert infos[agent]["collision_attempt"]
+    assert not terminations[agent] and not truncations[agent]
+env.close()
 ```
 
-Under the proposed collision policy, neither robot moves.
-
-Resulting positions:
-
-```python
-positions = {
-    "robot_0": (2, 1),
-    "robot_1": (2, 3),
-}
-```
-
-Assuming neither robot has reached its goal, each receives a step penalty and a collision-attempt penalty.
-
-```python
-rewards = {
-    "robot_0": -0.11,
-    "robot_1": -0.11,
-}
-
-terminations = {
-    "robot_0": False,
-    "robot_1": False,
-}
-
-truncations = {
-    "robot_0": False,
-    "robot_1": False,
-}
-
-infos = {
-    "robot_0": {"collision_attempt": True},
-    "robot_1": {"collision_attempt": True},
-}
-```
-
-The returned observations contain the unchanged robot positions and updated observation fields.
-
-The active agent list remains:
-
-```python
-env.agents == ["robot_0", "robot_1"]
-```
-
-Collision resolution must not depend on the insertion order of the action dictionary.
+Use `snapshot()` for grid coordinates. The observation returned by `step()`
+uses normalized coordinates. For example, `robot_0` observes `[0.5, 0.25]`.
 
 ---
 
@@ -315,7 +279,7 @@ The observation is represented as a dictionary.
 | `goal` | `(2,)` | float32 | Normalized destination |
 | `obstacles` | `(N,N)` | float32 | Binary obstacle map |
 | `other_agents` | `(N,N)` | float32 | Binary occupancy map of other robots |
-| `reached_goal` | `(1,)` | float32 | Task completion indicator |
+| `reached_goal` | `(1,)` | float32 | 1.0 when position equals goal, otherwise 0.0 |
 
 Here, `N` denotes `grid_size`.
 
@@ -486,26 +450,19 @@ For the initial version, each agent's info includes:
 }
 ```
 
-This flag becomes `True` whenever an agent's movement action is rejected due to any collision or invalid move (including grid boundaries, static obstacles, or conflicts with other robots).
+A rejected movement sets this flag to `True`. A robot that chooses to stay
+or has already reached its goal receives `False`, even if another robot
+tries to enter its cell.
 
 ### State Transition
 
-The environment must:
+1. Validate the entire action dictionary. Treat every completed robot's action as `Stay`.
+2. Record the occupied cells at the start of the tick and count requests for each destination once all robots have chosen.
+3. Resolve moves using those counts and the original occupancy. Action dictionary order has no effect.
+4. Compute rewards, advance the tick, and return observations and episode flags for every robot that acted.
 
-1. Read all active agent actions.
-2. Determine intended destination cells.
-3. Check grid boundaries and obstacles.
-4. Resolve simultaneous movement conflicts.
-5. Apply all accepted movements together.
-6. Update task completion status.
-7. Calculate rewards.
-8. Update the simulation tick counter.
-9. Evaluate termination and truncation conditions.
-10. Return transition results.
-
-All movement decisions use the state at the beginning of the tick.
-
-The insertion order of the action dictionary must not affect the transition result.
+The environment derives `reached_goal` from the resulting position and goal.
+Observations expose a one-element `float32` array. Snapshots expose a Boolean.
 
 ---
 
@@ -543,25 +500,23 @@ More permissive simultaneous movement rules may be introduced in later versions.
 
 ## Reward Model
 
-Reward allocation is configurable.
-
-The proposed initial version supports individual and shared team rewards for benchmarking.
+Set `reward_mode` when creating the environment. Both modes use the same movement rules.
 
 ### Individual Reward
 
-Each robot receives a reward based on its own actions and task completion.
+With `reward_mode="individual"`, each robot receives its own reward for the tick.
 
-Proposed base reward events:
+| Outcome | Calculation | Reward | `collision_attempt` |
+|---|---|---:|---|
+| Move without reaching the goal | Step | -0.01 | False |
+| Wait before reaching the goal | Step | -0.01 | False |
+| Rejected move | Step + collision penalty | -0.11 | True |
+| First arrival | Step + arrival bonus | +0.99 | False |
+| Already at goal when the tick starts | Forced stay | 0.00 | False |
 
-| Event | Reward |
-|---|---|
-| Robot unfinished at the start of the tick | -0.01 |
-| First arrival at assigned goal | +1.00 |
-| Invalid movement or collision attempt | -0.10 |
-
-Apply the step penalty based on the robot's completion status at the start of the tick. Reward events are additive. A robot that moves into its goal for the first time receives `-0.01 + 1.00 = 0.99` for that tick. A rejected movement adds a `-0.10` penalty.
-
-A robot that was already complete at the start of the tick still requires a valid action. The environment treats its action as `Stay`, assigns an individual base reward of `0`, and sets `collision_attempt` to `False`. In team mode, the robot still receives the same mean reward as the other active robots.
+Each unfinished robot pays `-0.01` at the start of the tick. A rejected
+move costs an additional `-0.10`. First arrival earns a bonus of `+1.00`.
+A completed robot still needs a valid action on every subsequent tick.
 
 ### Team Reward
 
@@ -573,7 +528,8 @@ For `N` active robots:
 team_reward = sum(individual_base_rewards) / N
 ```
 
-Every agent receives the same team reward for that tick.
+With `reward_mode="team"`, every robot receives this mean, including completed robots.
+If one robot arrives (`+0.99`) while another waits off goal (`-0.01`), each receives `+0.49`.
 
 The selected reward mode does not change the PettingZoo return structure.
 
@@ -640,11 +596,7 @@ A new episode requires another call to `reset()`.
 render()
 ```
 
-Displays or returns a representation of the current warehouse state when a rendering mode is supported.
-
-The precise rendering modes are pending implementation.
-
-The web frontend is not required to use PettingZoo's `render()` method directly.
+The environment runs headlessly. `render()` returns `None`. Use `snapshot()` for frontend playback.
 
 ## Frontend Snapshot
 
