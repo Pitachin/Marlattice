@@ -32,7 +32,6 @@ MOVES = (
 class RobotState(TypedDict):
     position: Cell
     goal: Cell
-    reached_goal: bool
 
 class WarehouseEnv(ParallelEnv[str, Observation, int]):
     """Move robots on a square grid until all arrive or time runs out."""
@@ -46,7 +45,6 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
     _obstacles: set[Cell]
     _robots: dict[str, RobotState]
     _tick: int
-
 
     metadata = {'name': 'marlattice_warehouse_v0', 'render_modes': []}
 
@@ -83,7 +81,7 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
                     'goal': spaces.Box(0, 1, (2, ), np.float32),
                     'obstacles': spaces.Box(0, 1, (grid_size, grid_size), np.float32),
                     'other_agents': spaces.Box(0, 1, (grid_size, grid_size), np.float32),
-                    'reach_goal': spaces.MultiBinary(1)
+                    'reached_goal': spaces.Box(0, 1, (1,), np.float32)
                 }
             )
 
@@ -117,7 +115,6 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
             agent: {
                 'position': starts[agent],
                 'goal': goals[agent],
-                'reached_goal': starts[agent] == goals[agent],
             }
             for agent in self.possible_agents
         }
@@ -228,14 +225,18 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
                 row, col = cell
                 for move_row, move_col in MOVES[1:]:
                     next_move = (row + move_row, col + move_col)
-                    if next_move not in obstacles or next_move not in seen:
+                    if (
+                        self._inside(next_move)
+                        and next_move not in obstacles
+                        and next_move not in seen
+                    ):
                         pending_route.append(next_move)
                         seen.add(next_move)
         return False
 
 
     # observation and move steps
-    def _observe(self, agent) -> Observation:
+    def _observe(self, agent: str) -> Observation:
         """
         Build the robot's observation arrays
         """
@@ -247,9 +248,9 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
         for cell in self._obstacles:
             obstacles[cell] = 1
 
-        for other_robot, state in self._robots.items():
-            if other_robot != robot:
-                other_robots[state["position"]] = 1
+        for other_agent_id, other_state in self._robots.items():
+            if other_agent_id != agent:
+                other_robots[other_state["position"]] = 1
         scale = np.float32(size - 1)
 
         return {
@@ -280,8 +281,9 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
             action = 0 if robot["position"] == robot["goal"] else int(actions[agent])
             dr, dc = MOVES[action]
             targets[agent] = (row + dr, col + dc)
-            # analysiz if there are collisions between robots
-            requests = Counter(targets.values())
+
+        # Resolve every request against the same start-of-tick occupancy.
+        requests = Counter(targets.values())
 
         rewards: dict[str, float] = {}
         infos: Infos = {}
@@ -289,9 +291,12 @@ class WarehouseEnv(ParallelEnv[str, Observation, int]):
             robot = self._robots[agent]
             old = robot["position"]
             target = targets[agent]
-            # The target != old check lets a waiting robot occupy its own cell without counting that as a collision.
-            blocked = target != old and (not self._inside(target) or target in self._obstacles
-                                         or target in occupied or requests[target] > 1)
+            blocked = target != old and (
+                not self._inside(target)
+                or target in self._obstacles
+                or target in occupied
+                or requests[target] > 1
+            )
             reward = 0.0 if old == robot["goal"] else -0.01
             if blocked:
                 reward -= 0.10
