@@ -1,0 +1,8 @@
+{
+  "name": "marlattice-simulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/playback.test.mjs tests/render.test.mjs"
+  }
+}

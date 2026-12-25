@@ -47,16 +47,17 @@ export function blockReason(frame, id) {
   return "robot";
 }
 
-// Plain-language list of what happened on the last tick.
-export function tickEvents(frame) {
+// Plain-language list of what happened between the previous frame and this one.
+export function tickEvents(frame, previous) {
   if (!frame || !frame.last_step) return [];
   const { robots } = frame.snapshot, last = frame.last_step, events = [];
   for (const id of Object.keys(robots)) {
     if (last.collision_attempt[id])
       events.push({ id, kind: "blocked",
                     text: `${shortId(id)} blocked moving ${ACTIONS[last.actions[id]].toLowerCase()} (${blockReason(frame, id)})` });
-    // A first arrival is the only way to get a positive reward in v0.1.
-    if (robots[id].reached_goal && last.rewards[id] > 0)
+    // Rewards cannot tell: with team rewards, robots that arrived earlier also
+    // get a positive reward when a teammate arrives.
+    if (robots[id].reached_goal && !previous.snapshot.robots[id].reached_goal)
       events.push({ id, kind: "goal", text: `${shortId(id)} reached its goal` });
   }
   if (frame.episode_status === "terminated") events.push({ kind: "end", text: "Every robot reached its goal" });
@@ -165,8 +166,8 @@ export function renderTable(tbody, frame) {
   }));
 }
 
-export function renderEvents(list, frame) {
-  const events = tickEvents(frame);
+export function renderEvents(list, frame, previous) {
+  const events = tickEvents(frame, previous);
   if (!frame) list.replaceChildren(html("li", { class: "note" }, "No episode loaded"));
   else if (!frame.last_step) list.replaceChildren(html("li", { class: "note" }, "Tick 0: episode reset"));
   else if (!events.length) list.replaceChildren(html("li", { class: "note" }, "No collisions or arrivals"));
