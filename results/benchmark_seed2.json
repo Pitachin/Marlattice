@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "train_maps": 2000,
+    "test_maps": 200,
+    "updates": 1000,
+    "rollout_steps": 1024,
+    "seed": 2
+  },
+  "results": {
+    "random": {
+      "success_rate": 0.15,
+      "episode_length": 27.665,
+      "arrivals_per_tick": 0.029098138442074824,
+      "collisions": 13.21,
+      "steps_beyond_planner": 11.566666666666666
+    },
+    "ppo, training maps": {
+      "success_rate": 0.815,
+      "episode_length": 13.44,
+      "arrivals_per_tick": 0.1328125,
+      "collisions": 7.215,
+      "steps_beyond_planner": 5.613496932515337
+    },
+    "ppo, unseen maps": {
+      "success_rate": 0.725,
+      "episode_length": 15.7,
+      "arrivals_per_tick": 0.10668789808917198,
+      "collisions": 9.27,
+      "steps_beyond_planner": 6.2620689655172415
+    },
+    "space-time A*": {
+      "success_rate": 1.0,
+      "episode_length": 4.715,
+      "arrivals_per_tick": 0.4241781548250265,
+      "collisions": 0.0,
+      "steps_beyond_planner": 0.0
+    }
+  },
+  "commit": null,
+  "code_sha256": "77ba35a0e3f91e09ee64fbcee73ef05f0ce99669e1443970f446bf16ee9a6e2a",
+  "torch": "2.16.0"
+}

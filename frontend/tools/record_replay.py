@@ -3,7 +3,8 @@
 Usage (from the repository root, with numpy, gymnasium and pettingzoo installed):
 
     python frontend/tools/record_replay.py --scenario demo
-    python frontend/tools/record_replay.py --scenario default --robots 3
+    python frontend/tools/record_replay.py --scenario default
+    python frontend/tools/record_replay.py --scenario default --robots 3 -o three_robots.json
     python frontend/tools/record_replay.py --scenario demo --compare frontend/fixtures/replay_demo.json
 
 The script is the runner from frontend/design/README.md: it drives the
@@ -137,7 +138,7 @@ def record(env, policy, **reset_kwargs):
     return frames
 
 
-def record_default(robots=3, max_steps=40, seed=0):
+def record_default(robots=4, max_steps=40, seed=0):
     return record(WarehouseEnv(num_agents=robots, max_steps=max_steps), GreedyPolicy(), seed=seed)
 
 
@@ -161,7 +162,7 @@ def first_difference(a, b):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--scenario", choices=["default", "demo"], default="demo")
-    parser.add_argument("--robots", type=int, default=3, help="robot count for --scenario default (2-5)")
+    parser.add_argument("--robots", type=int, default=4, help="robot count for --scenario default (2-5)")
     parser.add_argument("--max-steps", type=int, default=40)
     parser.add_argument("--seed", type=int, default=0, help="passed to reset(seed=...)")
     parser.add_argument("-o", "--output", type=Path, help="default: frontend/fixtures/replay_env_<scenario>.json")

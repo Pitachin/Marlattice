@@ -10,7 +10,7 @@ dependencies = [
   "numpy",
   "pettingzoo>=1.26",
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.11"
 authors = [
   {name = "Jiahao Lin", email = "jackson.lin@mail.utoronto.ca"},
   {name = "Steven Qiu", email = "steveny.qiu@mail.utorinto.ca"},
@@ -25,10 +25,11 @@ classifiers = ["Programming Language :: Python"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+experiments = ["torch", "matplotlib"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["tests"]
+testpaths = ["tests", "frontend/tests"]
 
 [project.urls]
 Documentation = "https://pitachin.github.io/Marlattice/"

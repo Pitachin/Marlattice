@@ -3,11 +3,17 @@
 Install PyTorch separately with ``python -m pip install torch``. Create a
 SharedPPO with a ParallelEnv, call update() once per rollout, and use act()
 for evaluation in a separate environment.
+
+One update() has three stages, each in its own method:
+    _collect      play with the current policy and record what happened
+    _advantages   judge each action against what the critic expected (GAE)
+    _learn        improve the policy, but only by a small step (clipping)
+docs/ppo.md derives the formulas and names the matching code.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import torch
@@ -15,6 +21,19 @@ from gymnasium.spaces import Discrete, flatdim, flatten
 from pettingzoo import ParallelEnv
 from torch import nn
 from torch.distributions import Categorical
+
+
+class Rollout(NamedTuple):
+    """Recorded experience. Every tensor has shape [time, robot] first."""
+
+    states: torch.Tensor
+    actions: torch.Tensor
+    old_log_probs: torch.Tensor  # log pi_old(a|s), fixed while learning.
+    values: torch.Tensor  # V(s) from the critic when the action was taken.
+    next_values: torch.Tensor  # V(s') of the resulting state, before any reset.
+    rewards: torch.Tensor
+    terminated: torch.Tensor
+    truncated: torch.Tensor
 
 
 def _generalized_advantages(
@@ -118,63 +137,86 @@ class SharedPPO(nn.Module):
         """Collect fresh transitions and optimize PPO on that rollout."""
         if min(rollout_steps, epochs, minibatch_size) < 1:
             raise ValueError("Rollout steps, epochs, and minibatch size must be positive.")
+        rollout = self._collect(rollout_steps)
+        advantages, value_targets = self._advantages(rollout)
+        return self._learn(rollout, advantages, value_targets, epochs, minibatch_size)
 
+    @torch.no_grad()
+    def _collect(self, rollout_steps: int) -> Rollout:
+        """Play rollout_steps ticks with the current policy, resetting when needed."""
         device = self.actor.weight.device
-        rollout_shape = (rollout_steps, len(self.agent_ids))
-        states = torch.empty((*rollout_shape, self.encoder[0].in_features), device=device)
-        actions = torch.empty(rollout_shape, dtype=torch.long, device=device)
-        old_log_probs = torch.empty(rollout_shape, device=device)
-        values = torch.empty_like(old_log_probs)
-        next_values = torch.empty_like(old_log_probs)
-        rewards = torch.empty_like(old_log_probs)
-        terminated = torch.empty(rollout_shape, dtype=torch.bool, device=device)
-        truncated = torch.empty_like(terminated)
+        shape = (rollout_steps, len(self.agent_ids))
+        rollout = Rollout(
+            states=torch.empty((*shape, self.encoder[0].in_features), device=device),
+            actions=torch.empty(shape, dtype=torch.long, device=device),
+            old_log_probs=torch.empty(shape, device=device),
+            values=torch.empty(shape, device=device),
+            next_values=torch.empty(shape, device=device),
+            rewards=torch.empty(shape, device=device),
+            terminated=torch.empty(shape, dtype=torch.bool, device=device),
+            truncated=torch.empty(shape, dtype=torch.bool, device=device),
+        )
 
-        with torch.no_grad():
-            for tick in range(rollout_steps):
-                states[tick] = self._encode_observations(
-                    [self.observations[agent_id] for agent_id in self.agent_ids]
-                )
-                distribution, step_values = self(states[tick])
-                values[tick] = step_values
-                actions[tick] = distribution.sample()
-                old_log_probs[tick] = distribution.log_prob(actions[tick])
-                joint_action = dict(zip(self.agent_ids, actions[tick].tolist(), strict=True))
-                observations, step_rewards, terminations, truncations, _ = self.env.step(joint_action)
+        def per_robot(values: dict[str, Any]) -> torch.Tensor:
+            return torch.as_tensor([values[agent_id] for agent_id in self.agent_ids], device=device)
 
-                rewards[tick] = torch.as_tensor(
-                    [step_rewards[agent_id] for agent_id in self.agent_ids], device=device
-                )
-                terminated[tick] = torch.as_tensor(
-                    [terminations[agent_id] for agent_id in self.agent_ids], device=device
-                )
-                truncated[tick] = torch.as_tensor(
-                    [truncations[agent_id] for agent_id in self.agent_ids], device=device
-                )
-                next_states = self._encode_observations(
-                    [observations[agent_id] for agent_id in self.agent_ids]
-                )
-                _, step_next_values = self(next_states)
-                next_values[tick] = step_next_values
+        def encode(observations: dict[str, Any]) -> torch.Tensor:
+            return self._encode_observations([observations[a] for a in self.agent_ids])
 
-                self.observations = observations
-                if not self.env.agents:
-                    self.observations, _ = self.env.reset(options=self.reset_options)
+        for tick in range(rollout_steps):
+            rollout.states[tick] = encode(self.observations)
+            distribution, rollout.values[tick] = self(rollout.states[tick])
+            rollout.actions[tick] = distribution.sample()
+            rollout.old_log_probs[tick] = distribution.log_prob(rollout.actions[tick])
 
-            advantages = _generalized_advantages(
-                rewards, values, next_values, terminated, truncated, self.gamma, self.gae_lambda
-            )
-            value_targets = (advantages + values).reshape(-1)
-            advantages = advantages.reshape(-1)
-            advantage_scale = advantages.std(unbiased=False) + 1e-8
-            advantages = (advantages - advantages.mean()) / advantage_scale
+            choices = rollout.actions[tick].tolist()
+            joint_action = dict(zip(self.agent_ids, choices, strict=True))
+            observations, rewards, terminations, truncations, _ = self.env.step(joint_action)
 
-        states = states.flatten(0, 1)
-        actions = actions.reshape(-1)
-        old_log_probs = old_log_probs.reshape(-1)
-        sample_count = actions.numel()
+            rollout.rewards[tick] = per_robot(rewards)
+            rollout.terminated[tick] = per_robot(terminations)
+            rollout.truncated[tick] = per_robot(truncations)
+            _, rollout.next_values[tick] = self(encode(observations))
+
+            self.observations = observations
+            if not self.env.agents:
+                self.observations, _ = self.env.reset(options=self.reset_options)
+        return rollout
+
+    @torch.no_grad()
+    def _advantages(self, rollout: Rollout) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return normalized advantages and the critic's targets."""
+        advantages = _generalized_advantages(
+            rollout.rewards,
+            rollout.values,
+            rollout.next_values,
+            rollout.terminated,
+            rollout.truncated,
+            self.gamma,
+            self.gae_lambda,
+        )
+        value_targets = advantages + rollout.values
+        scale = advantages.std(unbiased=False) + 1e-8
+        return (advantages - advantages.mean()) / scale, value_targets
+
+    def _learn(
+        self,
+        rollout: Rollout,
+        advantages: torch.Tensor,
+        value_targets: torch.Tensor,
+        epochs: int,
+        minibatch_size: int,
+    ) -> dict[str, float]:
+        """Take several passes over the rollout and report how far the policy moved."""
+        # Every robot's tick is one training sample, so the robots share one policy.
+        states = rollout.states.flatten(0, 1)
+        actions = rollout.actions.flatten()
+        old_log_probs = rollout.old_log_probs.flatten()
+        advantages = advantages.flatten()
+        value_targets = value_targets.flatten()
+
         for _ in range(epochs):
-            permutation = torch.randperm(sample_count, device=device)
+            permutation = torch.randperm(actions.numel(), device=actions.device)
             for indices in permutation.split(minibatch_size):
                 distribution, predictions = self(states[indices])
                 log_ratio = distribution.log_prob(actions[indices]) - old_log_probs[indices]
@@ -198,7 +240,7 @@ class SharedPPO(nn.Module):
             log_ratio = distribution.log_prob(actions) - old_log_probs
             ratio = log_ratio.exp()
             return {
-                "mean_step_reward": rewards.mean().item(),
+                "mean_step_reward": rollout.rewards.mean().item(),
                 "value_loss": nn.functional.mse_loss(predictions, value_targets).item(),
                 "approx_kl": ((ratio - 1) - log_ratio).mean().item(),
                 "clip_fraction": ((ratio - 1).abs() > self.clip_epsilon).float().mean().item(),

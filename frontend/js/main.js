@@ -26,7 +26,7 @@ function render(playback) {
   view.renderHeader(els, playback.frame);
   view.renderStage(els.stage, playback.frame, playback.error);
   view.renderTable(els.robots, playback.frame);
-  view.renderEvents(els.events, playback.frame);
+  view.renderEvents(els.events, playback.frame, playback.previous);
   view.renderControls(els, playback);
   els.speed.value = String(playback.speed);
 }

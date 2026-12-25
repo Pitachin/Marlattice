@@ -12,7 +12,7 @@ import pytest
 FRONTEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FRONTEND / "tools"))
 
-from record_replay import record_default, record_demo  # noqa: E402
+from record_replay import main, record_default, record_demo  # noqa: E402
 from validate_frames import validate_replay  # noqa: E402
 
 
@@ -22,13 +22,20 @@ def load(name):
 
 @pytest.mark.parametrize("record, fixture", [
     (record_demo, "replay_env_demo.json"),
-    (lambda: record_default(robots=4), "replay_env_default.json"),
+    (record_default, "replay_env_default.json"),
 ])
 def test_bundled_env_replay_is_reproducible(record, fixture):
     frames = record()
     assert validate_replay(frames) == []
     assert record() == frames
     assert load(fixture) == frames, f"{fixture} is stale; run record_replay.py again"
+
+
+@pytest.mark.parametrize("scenario", ["demo", "default"])
+def test_command_without_options_records_the_bundled_replay(scenario, tmp_path):
+    output = tmp_path / "replay.json"
+    assert main(["--scenario", scenario, "-o", str(output)]) == 0
+    assert output.read_text() == (FRONTEND / "fixtures" / f"replay_env_{scenario}.json").read_text()
 
 
 @pytest.mark.parametrize("max_steps, fixture", [(40, "replay_demo.json"), (8, "replay_truncated.json")])

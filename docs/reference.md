@@ -1,8 +1,8 @@
 # Python API Reference
 
-**Version:** `0.1.0` · **Status:** Proposed — Pending Team Review
+**Version:** `0.1.0`
 
-This draft describes the current warehouse implementation. For the complete functional contract, see [Environment API](environment-api.md).
+For the complete behavior of the environments, see [Environment API](environment-api.md). For the formulas behind `SharedPPO`, see [PPO, formula by formula](ppo.md).
 
 ## WarehouseEnv
 
@@ -89,6 +89,71 @@ This draft describes the current warehouse implementation. For the complete func
    .. py:method:: state()
 
       Optional future extension for centralized-training algorithms. **Not required in v0.1.**
+```
+
+## InfoWarehouseEnv
+
+```{eval-rst}
+.. py:class:: marlattice.envs.info_warehouse.InfoWarehouseEnv(scenarios, *, show_goals=False, show_previous=False, **kwargs)
+
+   A ``WarehouseEnv`` that draws a random scenario on each reset and can show each robot the goals and previous cells of the others. ``kwargs`` are passed to ``WarehouseEnv``.
+```
+
+## SharedPPO
+
+```{eval-rst}
+.. py:class:: marlattice.ppo.SharedPPO(env, *, learning_rate=3e-4, gamma=0.99, gae_lambda=0.95, clip_epsilon=0.2, seed=None, reset_options=None, device="cpu")
+
+   One actor and one critic that every robot uses with its own observation.
+
+   .. py:method:: update(*, rollout_steps=128, epochs=4, minibatch_size=64)
+
+      Collect new experience, learn from it, and return training metrics.
+
+      :rtype: dict[str, float]
+
+   .. py:method:: act(observation, *, deterministic=True)
+
+      Choose an action for one robot. ``deterministic=True`` takes the most likely action.
+
+      :rtype: int
+```
+
+## Maps, planning, and evaluation
+
+```{eval-rst}
+.. py:data:: marlattice.scenarios.SCENARIO_SETS
+   :type: dict[str, dict[str, dict]]
+
+   The hand-made maps ``corridor``, ``detour`` and ``open``, each with ``world_1`` and ``world_2``.
+
+.. py:function:: marlattice.scenarios.random_scenarios(amount, seed, *, grid_size=5, num_agents=2, obstacles=4, max_steps=30)
+
+   Return random maps that the planner can solve.
+
+.. py:function:: marlattice.planner.plan_paths(scenario, grid_size, max_steps)
+
+   Plan every robot with prioritized space-time A*. Return a path per robot, or ``None``.
+
+.. py:function:: marlattice.solver.optimal_steps(scenario, grid_size)
+
+   Return the fewest ticks until both robots arrive, or ``None`` if that is impossible. Two robots only.
+
+.. py:function:: marlattice.solver.hidden_goal_steps(scenarios, grid_size)
+
+   Return the ticks per world of the best plan when robot 0 cannot see the goal of robot 1.
+
+.. py:function:: marlattice.solver.best_team_plan(scenario, grid_size, gamma=0.99)
+
+   Return the highest discounted team reward and the states of that plan.
+
+.. py:function:: marlattice.evaluation.play(env, policy, scenario)
+
+   Play one episode and return its frames. A policy is a function from observations to actions.
+
+.. py:function:: marlattice.evaluation.summarize(frames)
+
+   Return the success, steps, arrival ticks, and collision attempts of one episode.
 ```
 
 ## Action encoding

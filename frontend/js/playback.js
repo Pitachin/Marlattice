@@ -10,6 +10,7 @@ export const SPEEDS = [0.5, 1, 2, 4];
 
 export class Playback {
   frame = null; // last frame received from the runner, null before the first reset
+  previous = null; // the frame before it, null at tick 0
   playing = false;
   speed = 1;
   error = null;
@@ -63,6 +64,7 @@ export class Playback {
     this.#runner = runner;
     this.#inFlight = false;
     this.frame = null;
+    this.previous = null;
     this.playing = false;
     this.error = null;
     this.#emit();
@@ -78,6 +80,7 @@ export class Playback {
       const frame = await this.#runner.reset();
       if (epoch !== this.#epoch) return;
       this.frame = frame;
+      this.previous = null;
       this.error = null;
     } catch (e) {
       if (epoch === this.#epoch) this.error = e.message;
@@ -126,6 +129,7 @@ export class Playback {
     try {
       const frame = await this.#runner.step();
       if (epoch !== this.#epoch) return false;
+      this.previous = this.frame;
       this.frame = frame;
       if (this.ended) this.playing = false;
       return true;
