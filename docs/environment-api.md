@@ -1,8 +1,9 @@
 # Marlattice Environment API
 
 **Version:** 0.1.0-draft
-**Status:** Proposed — Pending Team Review
+**Status:** Implemented and tested. The [design decisions](#design-decisions-pending-review) still need team approval.
 **API Standard:** PettingZoo Parallel API
+
 ## Overview
 
 Marlattice provides a multi-agent warehouse simulation environment for reinforcement learning, classical pathfinding, and algorithm benchmarking.
@@ -167,7 +168,12 @@ A discrete, multi-agent warehouse environment implementing the PettingZoo Parall
 
 The environment maintains robot positions, destinations, obstacles, rewards, and episode progress.
 
-The constructor requires `max_steps` to be an integer of at least 1 and raises `ValueError` otherwise. This limit applies to default and explicit scenarios.
+The constructor checks every argument and raises a `ValueError` that names the wrong one:
+
+- `grid_size` must be an integer of at least 2.
+- `num_agents` must be an integer from 2 to 5.
+- `max_steps` must be an integer of at least 1. The limit applies to default and explicit scenarios.
+- `reward_mode` must be `"individual"` or `"team"`.
 
 All active robots select actions for the same simulation tick before the environment applies a state transition.
 
@@ -492,6 +498,8 @@ Direct position swaps between two robots are not allowed.
 
 ### Invalid Movement
 
+Rejected moves are *attempted* collisions. Realized collisions, with two robots in one cell or a robot on an obstacle, cannot happen under these rules, so the environment reports attempts only.
+
 A rejected movement leaves the robot in its original position, triggers `infos[agent]["collision_attempt"] = True`, and incurs the collision-attempt penalty (`-0.10`).
 
 More permissive simultaneous movement rules may be introduced in later versions.
@@ -602,7 +610,7 @@ The environment runs headlessly. `render()` returns `None`. Use `snapshot()` for
 
 Call `env.snapshot()` to read the current state as a JSON-serializable dictionary after a successful `reset()` or `step()`. Calling it before the first successful reset raises `RuntimeError`. The method does not advance the simulation. Each call returns an independent copy, so later steps and edits to a returned snapshot cannot change previously recorded state or the environment. It contains `tick`, `grid_size`, `obstacles`, and a `robots` mapping keyed by robot ID. Each robot entry contains `position`, `goal`, and `reached_goal`. Positions, goals, and obstacle cells are integer `[row, col]` pairs.
 
-`tick` is `0` immediately after reset. The final snapshot includes every robot after `env.agents` is cleared. When sending a snapshot to the frontend, the runner also provides an `episode_status` value. Use `"running"` after reset and during an active episode, `"terminated"` when the final step reports termination for all robots, and `"truncated"` when it reports truncation for all robots. The runner derives this value from `step()` before sending the final snapshot. The transport is pending frontend review.
+`tick` is `0` immediately after reset. The final snapshot includes every robot after `env.agents` is cleared. When sending a snapshot to the frontend, the runner also provides an `episode_status` value. Use `"running"` after reset and during an active episode, `"terminated"` when the final step reports termination for all robots, and `"truncated"` when it reports truncation for all robots. The runner derives this value from `step()` before sending the final snapshot. `marlattice.evaluation.play` builds these frames, and `save_replay` writes them to a file that the simulator page can open.
 
 ---
 
@@ -629,6 +637,34 @@ May provide a global environment state suitable for centralized training methods
 This is not required for the initial Shared-Policy PPO implementation.
 
 A future state representation may support MAPPO or other centralized-critic methods.
+
+---
+
+## InfoWarehouseEnv
+
+`class marlattice.envs.info_warehouse.InfoWarehouseEnv(WarehouseEnv)`
+
+A variant for the [information experiment](experiment.md). Movement, collisions, and rewards are the same as in `WarehouseEnv`. Two things differ:
+
+- Each `reset()` draws one of the given `scenarios` at random. `reset(seed=...)` restarts that random sequence. A scenario in `options` still takes priority.
+- Observations gain two `(N, N)` maps with dtype `float32`:
+
+| Field | Switched on by | Marks |
+|---|---|---|
+| `other_goals` | `show_goals=True` | The goals of the other robots |
+| `previous_agents` | `show_previous=True` | Where the other robots were one tick ago. Empty right after a reset |
+
+A map stays all zeros when its switch is off. The observation therefore always has the same size, and every condition trains a network with the same number of weights.
+
+```python
+from marlattice.envs.info_warehouse import InfoWarehouseEnv
+from marlattice.scenarios import SCENARIO_SETS
+
+worlds = list(SCENARIO_SETS["corridor"].values())
+env = InfoWarehouseEnv(worlds, show_goals=True, grid_size=5, num_agents=2)
+observations, infos = env.reset(seed=0)
+assert observations["robot_0"]["other_goals"].sum() == 1
+```
 
 ---
 

@@ -2,20 +2,29 @@
 
 **Simulate. Learn. Coordinate.**
 
-Marlattice is a proposed extensible multi-agent simulation and reinforcement learning benchmarking platform. Its first environment is a discrete multi-robot warehouse scenario built against the PettingZoo Parallel API.
+Marlattice is a small platform for simulating several robots in a warehouse and testing how they can learn to coordinate. It has a grid environment with the PettingZoo Parallel API, a PPO implementation, a search-based planner, an exact solver, and a browser simulator.
 
-> **Draft specification:** The API and environment rules have not yet been approved by all team members or verified against an implementation. Do not interpret examples as evidence that features have been released.
+> **Status:** Version 0.1 is implemented and covered by automated tests. The team has not yet approved all [design decisions](environment-api.md#design-decisions-pending-review), so rules and rewards may still change.
 
-## Developer documentation
+## Learn how it works
+
+- [Study guide](guide.md): how the modules fit together, a reading order, and exercises.
+- [PPO, formula by formula](ppo.md): the mathematics behind the learning algorithm, with a worked example.
+- [Information experiment](experiment.md): the question, the maps, the results, and their limits.
+
+## Look things up
 
 - [Environment API specification](environment-api.md): full behavior, observation/action schema, rewards, collisions and tests.
-- [Python API reference](reference.md): concise class, attributes and method signatures in the style of PettingZoo's API documentation.
+- [Python API reference](reference.md): classes, functions and signatures.
 
 ```{toctree}
 :maxdepth: 3
-:caption: Developer documentation
+:caption: Documentation
 :hidden:
 
+guide
+ppo
+experiment
 environment-api
 reference
 ```

@@ -1,13 +1,13 @@
-"""Sphinx config for Marlattice's proposed developer documentation."""
+"""Sphinx config for the Marlattice documentation."""
 project = "Marlattice"
 author = "Marlattice Contributors"
 release = "0.1.0-draft"
 master_doc = "index"
 root_doc = "index"
 
-extensions = ["myst_parser", "sphinx.ext.autodoc", "sphinx.ext.viewcode"]
+extensions = ["myst_parser", "sphinx.ext.autodoc", "sphinx.ext.mathjax", "sphinx.ext.viewcode"]
 source_suffix = {".md": "markdown", ".rst": "restructuredtext"}
-myst_enable_extensions = ["colon_fence"]
+myst_enable_extensions = ["colon_fence", "dollarmath"]
 myst_heading_anchors = 3
 html_theme = "pydata_sphinx_theme"
 html_title = "Marlattice Documentation"
