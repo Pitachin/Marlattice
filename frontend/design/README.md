@@ -3,7 +3,7 @@
 **Issue:** #13 (part of #3) · **Status:** Draft, needs review by the environment owner (#2)
 **Contract source:** `docs/environment-api.md` on `feat/warehouse`, section "Frontend Snapshot"
 
-This document covers the wireframe, the controls and the data the UI reads. Rendering and playback are issue #14, now implemented in `frontend/index.html` (see [../README.md](../README.md) for how to run and test it). Connecting the live environment is issue #15.
+This document covers the wireframe, the controls and the data the UI reads. Rendering and playback are issue #14, now implemented in `frontend/index.html` (see [../README.md](../README.md) for how to run and test it). Playing episodes from the real `WarehouseEnv` is issue #15, done through replay files recorded by `frontend/tools/record_replay.py`.
 
 ![Mid-episode wireframe](wireframe-mid-episode.png)
 
@@ -107,6 +107,6 @@ python3 frontend/fixtures/validate_frames.py
 ## 6. Questions for the Environment Owner (#2)
 
 1. Is the frame envelope above OK, including `max_steps` and `last_step` from the runner?
-2. Is `snapshot.robots` ordered as `possible_agents`? The UI uses that order for colours. If not, the UI will sort by ID.
-3. On truncation, does the final frame have `tick == max_steps`? The validator assumes it does.
-4. Transport for #15: the plan is to start with a JSON replay file (list of frames) written by the runner, then move to a live channel if time allows. Does that suit the seeded demo in #18?
+2. Is `snapshot.robots` ordered as `possible_agents`? The UI uses that order for colours. **Yes**, `WarehouseEnv.snapshot()` builds it in that order.
+3. On truncation, does the final frame have `tick == max_steps`? **Yes**, checked against `WarehouseEnv` in #15.
+4. Transport for #15: a JSON replay file (list of frames) written by the runner. **Implemented** in `frontend/tools/record_replay.py`. A live channel would be separate work.
