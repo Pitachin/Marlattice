@@ -29,7 +29,7 @@ experiments = ["torch", "matplotlib"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["tests"]
+testpaths = ["tests", "frontend/tests"]
 
 [project.urls]
 Documentation = "https://pitachin.github.io/Marlattice/"

@@ -19,12 +19,12 @@ Then open <http://localhost:8000/>. The page loads `fixtures/replay_env_demo.jso
 ## Test it
 
 ```bash
-node --test "frontend/tests/*.test.mjs"
+npm test --prefix frontend
 python3 frontend/fixtures/validate_frames.py
 .venv/bin/python -m pytest frontend/tests   # needs the setup under "Recording from WarehouseEnv"
 ```
 
-- The Node tests (Node 18 or later) cover playback, including every bundled replay played from reset to its end: reset starts a clean episode at tick 0, each step advances exactly one tick, Run stops at the episode end, Step and Run are disabled once it ends, and editing a shown frame cannot change the runner's episode.
+- The Node tests (Node 18 or later) check the events listed for each tick, and cover playback, including every bundled replay played from reset to its end: reset starts a clean episode at tick 0, each step advances exactly one tick, Run stops at the episode end, Step and Run are disabled once it ends, and editing a shown frame cannot change the runner's episode.
 - The validator checks every `frame_*.json` and `replay_*.json` against the environment contract. For replays it also checks one tick per frame, and that each robot's move matches its action and `collision_attempt`.
 - The pytest checks run the real `WarehouseEnv`. They check that the bundled `replay_env_*.json` files are up to date and reproducible, and that the environment matches the mock replays frame by frame.
 
@@ -32,7 +32,7 @@ python3 frontend/fixtures/validate_frames.py
 
 `tools/record_replay.py` is the runner for #15. It drives `marlattice.envs.warehouse.WarehouseEnv` only through `reset()`, `step()` and `snapshot()`, writes every frame it gets back to a replay file, and checks the file against the contract. The page then plays that file, so the UI never touches the environment.
 
-Set up once (Python 3.13 or later, from the repository root):
+Set up once (Python 3.11 or later, from the repository root):
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install numpy gymnasium "pettingzoo>=1.26" pytest
@@ -50,7 +50,7 @@ python3 -m http.server 8000 -d frontend
 | `demo` | The scripted plans from `make_replay.py` | `fixtures/replay_env_demo.json` | 4 robots and two shelf columns, 17 ticks, `terminated` |
 | `default` | Shortest path for each robot | `fixtures/replay_env_default.json` | The environment's built-in layout. It has no shelves and every robot is one move from its goal, so the episode ends after 1 tick |
 
-`--robots` sets the robot count for `default`, `--max-steps` the time limit, and `-o` another output file. `--compare FILE` reports the first frame that differs from another replay. The robots follow scripts, not a trained policy.
+`--robots` sets the robot count for `default` (4 if you leave it out), `--max-steps` the time limit, and `-o` another output file. Without `-o`, the script overwrites the bundled replay, so use `-o` when you change the other options. `--compare FILE` reports the first frame that differs from another replay. The robots follow scripts, not a trained policy.
 
 What to look for in the demo:
 
