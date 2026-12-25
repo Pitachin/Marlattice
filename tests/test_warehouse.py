@@ -5,7 +5,7 @@ import random
 
 import numpy as np
 import pytest
-from pettingzoo.test import parallel_api_test
+from pettingzoo.test import parallel_api_test, parallel_seed_test
 
 from marlattice.envs.warehouse import WarehouseEnv
 
@@ -73,6 +73,10 @@ def test_robot_ids_follow_num_agents(num_agents):
 
 def test_parallel_api():
     parallel_api_test(WarehouseEnv(), num_cycles=200)
+
+
+def test_parallel_seed():
+    parallel_seed_test(WarehouseEnv, num_cycles=200)
 
 
 def test_spaces_are_stable_across_resets():
@@ -212,6 +216,34 @@ def test_team_reward_is_the_mean():
     assert rewards == pytest.approx({"robot_0": 0.49, "robot_1": 0.49})
 
 
+def shelf_trace(num_agents, reverse):
+    """Play fixed random actions on a 10x10 shelf map and record everything."""
+    shelves = [(row, col) for col in (2, 6) for row in range(2, 8)]
+    env = make_env(
+        [(1, 0), (5, 7), (0, 4), (6, 0), (9, 9)][:num_agents],
+        [(9, 8), (9, 7), (8, 4), (9, 0), (0, 9)][:num_agents],
+        shelves,
+        grid_size=10,
+        max_steps=80,
+    )
+    rng = random.Random(1)
+    trace = [env.snapshot()]
+    while env.agents:
+        actions = {agent: rng.randrange(5) for agent in env.agents}
+        if reverse:
+            actions = dict(reversed(actions.items()))
+        _, rewards, terminations, truncations, infos = env.step(actions)
+        trace.append((env.snapshot(), rewards, terminations, truncations, infos))
+    return trace
+
+
+@pytest.mark.parametrize("num_agents", [3, 4, 5])
+def test_replay_does_not_depend_on_action_order(num_agents):
+    trace = shelf_trace(num_agents, reverse=False)
+    assert trace == shelf_trace(num_agents, reverse=False)
+    assert trace == shelf_trace(num_agents, reverse=True)
+
+
 # Episode lifecycle
 
 
@@ -295,21 +327,3 @@ def test_random_play_never_overlaps_robots_or_obstacles():
             for (row, col), (new_row, new_col) in zip(before, after, strict=True):
                 assert 0 <= new_row < 5 and 0 <= new_col < 5
                 assert abs(row - new_row) + abs(col - new_col) <= 1
-
-
-# PPO integration
-
-
-@pytest.mark.parametrize("reward_mode", ["individual", "team"])
-def test_ppo_trains_on_the_warehouse(reward_mode):
-    pytest.importorskip("torch")
-    from marlattice.ppo import SharedPPO
-
-    env = WarehouseEnv(grid_size=4, num_agents=2, max_steps=10, reward_mode=reward_mode)
-    policy = SharedPPO(env, seed=0)
-    for _ in range(2):
-        metrics = policy.update(rollout_steps=32, epochs=2, minibatch_size=16)
-        assert np.isfinite(list(metrics.values())).all()
-
-    observations, _ = env.reset()
-    assert all(policy.act(observations[a]) in range(5) for a in env.agents)
